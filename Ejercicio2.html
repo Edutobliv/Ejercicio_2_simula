@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simulación: Exp(4) & Triangular(1,3,5) – 20 clientes (Tema Violeta/Cian)</title>
+
+  <!-- CSP básica -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self';
+                 img-src 'self' data:;
+                 style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+                 font-src https://fonts.gstatic.com;
+                 script-src 'self' 'unsafe-inline'">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#0F172A;
+      --card-bg:rgba(2,6,23,.6);
+      --glass-bg:rgba(30,41,59,.55);
+      --text-color:#E5E7EB;
+      --muted-color:#94A3B8;
+      --border-color:#1f2a44;
+      --table-header-bg:#0B1220;
+      --table-row-hover-bg:#0B1220;
+      --gantt-wait-bg:#F59E0B22;
+      --gantt-service-bg:#06B6D422;
+      --hist-bar-bg:#7C3AED33;
+      --accent-1:#06B6D4;
+      --accent-2:#7C3AED;
+      --radius:20px;
+      --shadow:0 12px 36px rgba(0,0,0,.35);
+      --shadow-soft:0 8px 20px rgba(0,0,0,.25);
+    }
+    body.light-mode{
+      --bg:#F8FAFC;
+      --card-bg:rgba(255,255,255,.85);
+      --glass-bg:rgba(255,255,255,.55);
+      --text-color:#0F172A;
+      --muted-color:#475569;
+      --border-color:#E2E8F0;
+      --table-header-bg:#F1F5F9;
+      --table-row-hover-bg:#F8FAFC;
+      --gantt-wait-bg:#F59E0B55;
+      --gantt-service-bg:#06B6D455;
+      --hist-bar-bg:#7C3AED55;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Poppins,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial,"Noto Sans","Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol",sans-serif;
+      color:var(--text-color);
+      background-color: var(--bg);
+      background-image: radial-gradient(1200px 600px at 10% -10%, rgba(124,58,237,.12) 0%, transparent 50%),
+                       radial-gradient(1000px 600px at 110% 0%, rgba(14,165,233,.12) 0%, transparent 60%),
+                       linear-gradient(180deg, rgba(2,6,23,0) 0%, rgba(2,6,23,.5) 70%);
+      line-height:1.4;
+      transition: background-color .3s ease, color .3s ease;
+    }
+
+    /* Loader */
+    #loader{position:fixed; inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+      background:radial-gradient(70% 100% at 20% 0%, rgba(124,58,237,.85), rgba(14,165,233,.85));
+      backdrop-filter: blur(10px);z-index:9999;transition:opacity .6s ease, visibility .6s ease;}
+    #loader.hidden{opacity:0;visibility:hidden}
+    .spinner{width:72px;height:72px;border-radius:50%;border:6px solid rgba(255,255,255,.6);border-top-color:#1f2937;
+      animation:spin 1s linear infinite;box-shadow:var(--shadow);}
+    #loader h1{margin:18px 0 0;font-weight:800;color:#fff;text-align:center}
+    #loader p{margin:6px 0 0;color:#E5E7EB;opacity:.9}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .container{max-width:1200px;margin:0 auto;padding:24px 16px 64px;opacity:0;transform:scale(.985);transition:opacity .6s ease, transform .6s ease}
+    .container.ready{opacity:1; transform:scale(1)}
+    header.hero{position:relative; padding:36px 22px 30px;border-radius:calc(var(--radius) + 10px);
+      background: radial-gradient(80% 120% at -10% -10%, rgba(124,58,237,.35), rgba(14,165,233,.25) 60%),
+                  linear-gradient(135deg, rgba(2,6,23,.45), rgba(2,6,23,.25));
+      box-shadow:var(--shadow);}
+    .badge{display:inline-flex;align-items:center;gap:.6ch;padding:8px 12px;border-radius:999px;font-weight:600;
+      background:linear-gradient(135deg, rgba(124,58,237,.15), rgba(14,165,233,.15));box-shadow:var(--shadow-soft);font-size:.9rem}
+    .callout{margin-top:10px;background:rgba(255,255,255,.06);border:1px dashed rgba(255,255,255,.12);
+      border-radius:12px;padding:12px 14px;box-shadow:var(--shadow-soft);font-size:.98rem}
+
+    #theme-toggle{
+      position:absolute; top:16px; right:16px; z-index:10;
+      width:40px; height:40px; border-radius:50%; border:0;
+      background:var(--glass-bg); color: var(--text-color);
+      display:grid; place-items:center; font-size:1.2rem;
+      box-shadow:var(--shadow-soft); cursor:pointer;
+    }
+
+    .controls{margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+    .segmented{display:inline-flex;border-radius:999px;background:var(--glass-bg);box-shadow:var(--shadow-soft);overflow:hidden}
+    .segmented input{display:none}
+    .segmented label{padding:10px 14px;cursor:pointer;font-weight:600;color:var(--muted-color)}
+    .segmented input:checked + label{background:var(--card-bg); color: var(--text-color); border-radius:999px;box-shadow:var(--shadow-soft)}
+    .inputs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+    .field{display:flex;flex-direction:column;gap:6px;min-width:260px}
+    .field label{font-size:.9rem;font-weight:600;color:var(--muted-color)}
+    .hint{font-size:.8rem;color:var(--muted-color)}
+    .inputs input[type="text"]{min-width:240px;max-width:520px;width:100%;padding:10px 12px;border-radius:10px;
+      border:1px solid var(--border-color);background:rgba(255,255,255,.08);box-shadow:var(--shadow-soft); color:var(--text-color)}
+    button.primary{border:0;border-radius:999px;padding:12px 18px;font-weight:700;
+      background:linear-gradient(135deg,var(--accent-2),var(--accent-1)); color:#fff;
+      box-shadow:0 6px 18px rgba(124,58,237,.35);
+      cursor:pointer; transition: transform .15s ease, box-shadow .15s ease}
+    button.primary:hover{transform:translateY(-1px) scale(1.01); box-shadow:0 10px 24px rgba(14,165,233,.35);}
+
+    .grid-top{display:grid;gap:16px;margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+    .grid-bottom{ display:grid; gap:16px; margin-top:18px; grid-template-columns:1fr; }
+    @media (min-width:900px){ .grid-bottom{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+    .grid-bottom > .card{ min-width:0; }
+
+    .card{background:var(--card-bg);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.06);
+      border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+    .card.tall{display:flex;flex-direction:column;min-height:420px;padding:18px}
+    .grid-bottom .card.tall h3{ margin:4px 0 10px; }
+
+    canvas{width:100%;display:block}
+    #spark{height:220px}
+    #hist{height:220px}
+    #gantt{ flex:1; height:auto; min-height:280px; }
+
+    .kpi .value{font-size:2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-2),var(--accent-1));
+      -webkit-background-clip:text;background-clip:text;color:transparent}
+
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+    .chip{padding:6px 10px;border-radius:999px;font-weight:600;border:1px dashed rgba(255,255,255,.12);
+      box-shadow:var(--shadow-soft);font-size:.9rem; background: var(--card-bg);}
+
+    footer{margin-top:26px;text-align:center;color:var(--muted-color);font-size:.92rem}
+
+    #toast{position:fixed;right:16px;bottom:16px;max-width: min(92vw, 460px);
+      background:#0b1220;color:#fff;padding:12px 14px;border-radius:12px;
+      box-shadow:var(--shadow);opacity:0;transform:translateY(8px);
+      transition:opacity .25s ease, transform .25s ease;z-index:10000}
+    #toast.show{opacity:1;transform:translateY(0)}
+
+    .table-wrap table{ width:100%; min-width:940px; border-collapse:separate; border-spacing:0 10px; }
+    .table-wrap thead th{ position:sticky; top:0; background:var(--table-header-bg); padding:12px 14px; font-weight:700; color:var(--muted-color); text-align:left; z-index:1; border-bottom:1px solid var(--border-color); }
+    .table-wrap tbody td{ background:var(--card-bg); padding:14px 14px; border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color); font-size:1rem; line-height:1.2; transition:background .2s ease, box-shadow .2s ease, transform .2s ease; }
+    .table-wrap tbody tr td:first-child{ border-left:1px solid var(--border-color); border-top-left-radius:14px; border-bottom-left-radius:14px; font-weight:700; }
+    .table-wrap tbody tr td:last-child{ border-right:1px solid var(--border-color); border-top-right-radius:14px; border-bottom-right-radius:14px; }
+    .table-wrap tbody tr:hover td{ background:var(--table-row-hover-bg); box-shadow:0 6px 18px rgba(15,23,42,.3); transform:translateY(-1px); }
+    .table-wrap td.num{ text-align:right; white-space:nowrap }
+    .cell-num{ display:inline-flex; gap:6px; align-items:baseline }
+    .cell-num .v{ font-variant-numeric:tabular-nums }
+    .cell-num .u{ font-size:.85em; color:var(--muted-color) }
+  </style>
+</head>
+<body>
+  <div id="loader" aria-hidden="false">
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>Cola M/G/1 (Exp–Triangular)</h1>
+    <p>Preparando dashboard…</p>
+  </div>
+
+  <div class="container" id="app" aria-live="polite">
+    <header class="hero">
+      <button id="theme-toggle" title="Cambiar tema" aria-pressed="false">🌙</button>
+      <span class="badge">Llegadas ∼ Exponencial (media 4 min) · Servicio ∼ Triangular(1,3,5)</span>
+      <h1>Simulación de 20 clientes</h1>
+      <p>Cola de un solo servidor. Generamos interarribos <em>T = -μ·ln(U)</em> con μ=4 y servicios por <em>inversa triangular</em> con parámetros (a=1, m=3, b=5).</p>
+      <div class="callout">
+        <strong>Objetivo.</strong> Calcular <strong>promedio de espera en cola</strong> y <strong>promedio en el sistema</strong> (espera + servicio) para 20 clientes.
+      </div>
+
+      <div class="controls">
+        <div class="segmented" role="radiogroup" aria-label="Modo de simulación">
+          <input id="modo-manual" name="modo" type="radio" value="manual" checked />
+          <label for="modo-manual" tabindex="0">Manual</label>
+          <input id="modo-aleatorio" name="modo" type="radio" value="aleatorio" />
+          <label for="modo-aleatorio" tabindex="0">Aleatorio</label>
+        </div>
+
+        <div id="manual-inputs-container">
+          <div class="inputs" id="manual-inputs-params" aria-live="polite">
+            <div class="field">
+              <label for="mediaLlegadas">Media de llegadas (μ)</label>
+              <input id="mediaLlegadas" type="text" value="4" inputmode="numeric" />
+              <div class="hint">Tiempo promedio entre llegadas (min). Usamos T = -μ·ln(U).</div>
+            </div>
+            <div class="field">
+              <label for="triangularServicio">Servicio Triangular [a,m,b]</label>
+              <input id="triangularServicio" type="text" value="1,3,5" />
+              <div class="hint">a &lt; m &lt; b (minutos).</div>
+            </div>
+          </div>
+          <div class="inputs" id="manual-inputs-u" aria-live="polite" style="margin-top: 12px;">
+            <div class="field">
+              <label for="uLlegadas">U <em>(llegadas)</em> — Exponencial</label>
+              <input id="uLlegadas" type="text" placeholder="20 valores en (0,1)" value="0.52,0.71,0.34,0.89,0.63,0.41,0.78,0.22,0.56,0.67,0.44,0.81,0.15,0.39,0.73,0.58,0.27,0.91,0.62,0.36" />
+              <div class="hint">Se usan para interarribos: T = -μ·ln(U).</div>
+            </div>
+            <div class="field">
+              <label for="uServicio">U <em>(servicio)</em> — Triangular</label>
+              <input id="uServicio" type="text" placeholder="20 valores en (0,1)" value="0.31,0.84,0.59,0.48,0.26,0.77,0.14,0.66,0.53,0.72,0.35,0.95,0.21,0.63,0.44,0.88,0.57,0.69,0.18,0.40" />
+              <div class="hint">Inversa triangular: if U&lt;(m-a)/(b-a) ⇒ a+√(U(b-a)(m-a)); else ⇒ b-√((1-U)(b-a)(b-m)).</div>
+            </div>
+          </div>
+        </div>
+
+        <button id="run" class="primary" aria-label="Ejecutar simulación">Simular</button>
+      </div>
+    </header>
+
+    <!-- Resumen -->
+    <section class="grid-top">
+      <article class="card" aria-labelledby="res-h3">
+        <h3 id="res-h3">Resultados</h3>
+        <div class="kpi"><div class="value" id="avgWaitQ" tabindex="-1" aria-live="polite">—</div></div>
+        <p id="avgWaitSys">Promedio en sistema: —</p>
+        <p id="maxWait">Mayor espera en cola: —</p>
+        <p id="avgCalc">Cálculo (cola): —</p>
+      </article>
+      <article class="card">
+        <h3>Secuencias U</h3>
+        <p>Llegadas</p><div id="chips-ua" class="chips" aria-label="Secuencia U llegadas"></div>
+        <p>Servicio</p><div id="chips-us" class="chips" aria-label="Secuencia U servicio"></div>
+      </article>
+    </section>
+
+    <!-- Gráficos Principales -->
+    <section class="grid-top">
+      <article class="card">
+        <h3>Llegada · Espera · Sistema</h3>
+        <canvas id="line-chart" aria-label="Línea de tiempo de llegada, espera y tiempo en sistema por cliente" style="height:240px"></canvas>
+      </article>
+      <article class="card">
+        <h3>Sparkline espera en cola</h3>
+        <canvas id="spark" aria-label="Evolución de las esperas"></canvas>
+      </article>
+    </section>
+
+    <!-- Detalle -->
+    <section class="grid-bottom">
+      <article class="card tall" aria-labelledby="gantt-h3">
+        <h3 id="gantt-h3">Línea de tiempo / Gantt</h3>
+        <canvas id="gantt" aria-label="Diagrama de Gantt: espera y servicio por cliente"></canvas>
+      </article>
+      <article class="card tall" aria-labelledby="tabla-h3">
+        <h3 id="tabla-h3">Tabla</h3>
+        <div class="table-wrap">
+          <table aria-describedby="tabla-h3">
+            <thead><tr>
+              <th>Cliente</th><th>U llegada</th><th>U servicio</th>
+              <th>Interarribo</th><th>Llegada</th><th>Servicio</th>
+              <th>Inicio</th><th>Fin</th><th>Espera cola</th><th>Tiempo sistema</th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- Monte Carlo -->
+    <section class="grid-top">
+      <article class="card">
+        <h3>Monte Carlo</h3>
+        <div style="display:grid;gap:6px;margin-bottom:10px;font-size:.92rem;color:var(--muted-color)">
+          <div><strong>Media</strong> = tendencia central de los promedios por réplica.</div>
+          <div><strong>DE</strong> = dispersión entre réplicas.</div>
+        </div>
+        <div class="inputs">
+          <div class="field">
+            <label for="replicas">Réplicas k</label>
+            <input id="replicas" type="text" value="300" inputmode="numeric" />
+            <div class="hint">Entero entre 10 y 10000 (por defecto 300)</div>
+          </div>
+          <button id="runMC" class="primary">Ejecutar Monte Carlo</button>
+        </div>
+        <div class="chip" id="mcStatsQ" aria-live="polite">—</div>
+        <div class="chip" id="mcStatsS" aria-live="polite">—</div>
+        <div style="margin-top:8px">
+          <canvas id="hist" aria-label="Histograma de promedios de espera en cola"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <footer>Simulación de eventos discretos – Exp(4) / Tri(1,3,5) – 20 clientes</footer>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+<script defer>
+  // Utilidades
+  const nf = new Intl.NumberFormat('es-ES',{minimumFractionDigits:2, maximumFractionDigits:2});
+  const r2 = x => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
+  const fmt = x => `${nf.format(r2(x))} min`;
+  const clampU = u => Math.min(1 - 1e-9, Math.max(1e-9, Number(u)));
+  const N = 20;
+
+  // Secuencias por defecto
+  const defaultUA = [0.52,0.71,0.34,0.89,0.63,0.41,0.78,0.22,0.56,0.67,0.44,0.81,0.15,0.39,0.73,0.58,0.27,0.91,0.62,0.36];
+  const defaultUS = [0.31,0.84,0.59,0.48,0.26,0.77,0.14,0.66,0.53,0.72,0.35,0.95,0.21,0.63,0.44,0.88,0.57,0.69,0.18,0.40];
+
+  let lastData = null;
+  let monteCarloAvgsQ = null, monteCarloAvgsS = null, monteCarloStatsQ = null, monteCarloStatsS = null;
+  let loadStarted = performance.now();
+
+  // Toast
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg, ms=3500){
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(()=> toastEl.classList.remove('show'), ms);
+  }
+
+  function parseUInput(str){
+    if(typeof str !== 'string' || !str.trim()) {
+      throw new Error(`Ingresa ${N} valores entre 0 y 1 separados por coma.`);
+    }
+    const vals = str.split(/[\s,;]+/).filter(Boolean).map(Number);
+    if(vals.length !== N || vals.some(v=>!Number.isFinite(v))) {
+      throw new Error(`Se esperan exactamente ${N} números válidos separados por comas o espacios.`);
+    }
+    if(vals.some(v=>v<=0 || v>=1)){
+      showToast('Algunos U están fuera de (0,1). Se recortarán automáticamente.');
+    }
+    return vals.slice(0,N).map(clampU);
+  }
+
+  function chips(container, arr){
+    container.innerHTML = '';
+    arr.forEach(v=>{
+      const d = document.createElement('span');
+      d.className='chip';
+      d.textContent = nf.format(Math.round(v*100)/100);
+      container.appendChild(d);
+    });
+  }
+
+  // Inversa triangular
+  function invTriangular(u, a, m, b){
+    const U = clampU(u);
+    const Fm = (m - a) / (b - a);
+    if(U < Fm){ return a + Math.sqrt(U * (b - a) * (m - a)); }
+    return b - Math.sqrt((1 - U) * (b - a) * (b - m));
+  }
+
+  // Generación de datos
+  function generateData(mode, UA, US, mu, a, m, b){
+    let uA = [], uS = [];
+    if(mode === 'manual'){
+      uA = (UA && UA.length === N) ? UA.slice(0,N) : defaultUA.slice();
+      uS = (US && US.length === N) ? US.slice(0,N) : defaultUS.slice();
+    }else{
+      for(let i=0;i<N;i++){
+        uA.push(clampU(0.1 + Math.random()*0.8));
+        uS.push(clampU(0.1 + Math.random()*0.8));
+      }
+    }
+    // Interarribos (exponencial inversa)
+    const inter = uA.map(u => r2(-mu * Math.log(u)));
+    // Llegadas acumuladas
+    const llegada = inter.reduce((acc,val,i)=> (i ? acc.concat(r2(acc[i-1] + val)) : [r2(val)]), []);
+    // Servicios (inversa triangular)
+    const servicio = uS.map(u => r2(invTriangular(u, a, m, b)));
+    const inicio = [], fin = [], espera = [], sistema = [];
+    for(let i=0;i<N;i++){
+      const prevFin = i>0 ? fin[i-1] : 0;
+      inicio[i] = r2(Math.max(llegada[i], prevFin));
+      fin[i]    = r2(inicio[i] + servicio[i]);
+      espera[i] = r2(Math.max(0, inicio[i] - llegada[i]));
+      sistema[i]= r2(espera[i] + servicio[i]);
+    }
+    return { uA, uS, inter, llegada, servicio, inicio, fin, espera, sistema };
+  }
+
+  function buildTable(d){
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = '';
+    const numCell = (x) => `<span class="cell-num"><span class="v">${nf.format(r2(x))}</span><span class="u">min</span></span>`;
+    for(let i=0;i<N;i++){
+      const tr = document.createElement('tr');
+      const cellsHTML = [
+        `${i+1}`,
+        (Number(d.uA[i]).toFixed(2)),
+        (Number(d.uS[i]).toFixed(2)),
+        numCell(d.inter[i]),
+        numCell(d.llegada[i]),
+        numCell(d.servicio[i]),
+        numCell(d.inicio[i]),
+        numCell(d.fin[i]),
+        numCell(d.espera[i]),
+        numCell(d.sistema[i])
+      ];
+      cellsHTML.forEach((html, idx)=>{
+        const td = document.createElement('td');
+        if(idx >= 3) td.className='num';
+        td.innerHTML = html;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    }
+  }
+
+  function calcMetrics(d){
+    const sumQ = d.espera.reduce((a,b)=>a+b,0);
+    const sumS = d.sistema.reduce((a,b)=>a+b,0);
+    const avgQ = r2(sumQ / N);
+    const avgS = r2(sumS / N);
+    let max = -Infinity, idx = -1;
+    d.espera.forEach((v,i)=>{ if(v>max){max=v;idx=i;} });
+    return {avgQ, avgS, max, idx};
+  }
+
+  function showMetrics(d){
+    const {avgQ, avgS, max, idx} = calcMetrics(d);
+    document.getElementById('avgWaitQ').textContent = `Promedio cola: ${nf.format(avgQ)} min`;
+    document.getElementById('avgWaitSys').textContent = `Promedio en sistema: ${nf.format(avgS)} min`;
+    if(idx >= 0){
+      document.getElementById('maxWait').textContent = `Mayor espera: Cliente ${idx+1} con ${nf.format(max)} min`;
+    } else {
+      document.getElementById('maxWait').textContent = `Mayor espera: —`;
+    }
+    const parts = d.espera.map(v=>nf.format(v)).join(' + ');
+    document.getElementById('avgCalc').textContent = `Cálculo (cola): (${parts}) / ${N} = ${nf.format(avgQ)} min`;
+  }
+
+  // Canvas helpers
+  function ensureHiDPICanvas(canvas){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.floor(rect.width * dpr));
+    const h = Math.max(1, Math.floor(rect.height * dpr));
+    if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx, W:rect.width, H:rect.height, dpr};
+  }
+  function getThemeColors() {
+    const style = getComputedStyle(document.body);
+    return {
+      text: style.getPropertyValue('--text-color') || '#E5E7EB',
+      muted: style.getPropertyValue('--muted-color') || '#94A3B8',
+      border: style.getPropertyValue('--border-color') || '#1f2a44',
+      ganttWait: style.getPropertyValue('--gantt-wait-bg') || 'rgba(245,158,11,0.14)',
+      ganttService: style.getPropertyValue('--gantt-service-bg') || 'rgba(6,182,212,0.14)',
+      histBar: style.getPropertyValue('--hist-bar-bg') || 'rgba(124,58,237,0.2)'
+    };
+  }
+
+  function drawSparkline(d){
+    const cvs = document.getElementById('spark');
+    const {ctx, W, H} = ensureHiDPICanvas(cvs);
+    const colors = getThemeColors();
+    ctx.clearRect(0,0,W,H);
+    const waits = d.espera; const pad = 32; const max = Math.max(...waits, 1);
+    const stepX = (W - pad*2) / Math.max(1,(waits.length - 1));
+    ctx.strokeStyle = colors.border; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, H - pad); ctx.lineTo(W - pad, H - pad); ctx.moveTo(pad, pad); ctx.lineTo(pad, H - pad); ctx.stroke();
+    ctx.fillStyle = colors.muted; ctx.font='12px Poppins'; ctx.textAlign='right'; ctx.fillText("0", pad-6, H - pad+4); ctx.fillText(`${nf.format(r2(max))}`, pad-6, pad+4);
+    const avg = waits.reduce((a,b)=>a+b,0)/waits.length; const yAvg = H - pad - (avg/max)*(H - pad*2);
+    ctx.strokeStyle = '#06b6d4'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(pad, yAvg); ctx.lineTo(W - pad, yAvg); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign = 'right'; ctx.fillText(`Prom ${nf.format(r2(avg))}`, W - pad, yAvg - 6);
+    ctx.beginPath(); waits.forEach((v,i)=>{ const x = pad + i*stepX; const y = H - pad - (v/max)*(H - pad*2); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+    ctx.lineTo(W - pad, H - pad); ctx.lineTo(pad, H - pad); ctx.closePath(); ctx.fillStyle = 'rgba(124,58,237,0.20)'; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#7c3aed'; ctx.beginPath(); waits.forEach((v,i)=>{ const x = pad + i*stepX; const y = H - pad - (v/max)*(H - pad*2); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
+    ctx.fillStyle = '#6d28d9';
+    const pts = [];
+    waits.forEach((v,i)=>{ const x = pad + i*stepX; const y = H - pad - (v/max)*(H - pad*2); ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill(); pts.push({x,y,i,val:v}); });
+    cvs._pts = pts;
+    ctx.textAlign = 'center'; ctx.fillStyle = colors.muted; waits.forEach((_,i)=> ctx.fillText(`C${i+1}`, pad + i*stepX, H - pad + 16));
+  }
+
+  function drawLineChart(d) {
+    const cvs = document.getElementById('line-chart');
+    const {ctx, W, H} = ensureHiDPICanvas(cvs);
+    const colors = getThemeColors(); ctx.clearRect(0,0,W,H);
+    const llegadas = d.llegada; const esperas = d.espera; const sistema = d.sistema; const labels = Array.from({length: N}, (_, i) => `C${i+1}`);
+    const padL = 48, padR = 16, padT = 40, padB = 40;
+    const yMax = Math.max(...llegadas, ...esperas, ...sistema, 1);
+    const xScale = i => padL + i * ((W - padL - padR) / Math.max(1, N - 1));
+    const yScale = val => H - padB - (val / yMax) * (H - padT - padB);
+    ctx.strokeStyle = colors.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.stroke();
+    ctx.fillStyle = colors.muted; ctx.font='12px Poppins'; ctx.textAlign='right'; ctx.fillText("0", padL-6, H - padB + 4); ctx.fillText(nf.format(r2(yMax)), padL-6, padT - 4);
+    ctx.save(); ctx.translate(16, H/2); ctx.rotate(-Math.PI/2); ctx.textAlign = 'center'; ctx.fillText("Tiempo (min)", 0, 0); ctx.restore();
+    ctx.textAlign = 'center'; labels.forEach((label, i) => { ctx.fillText(label, xScale(i), H - padB + 18); });
+    const legend = [ ['#7c3aed','Llegada'], ['#f97316','Espera'], ['#06b6d4','Sistema'] ];
+    legend.forEach((it, k)=>{ ctx.fillStyle = it[0]; ctx.fillRect(padL + k*120, 8, 12, 12); ctx.fillStyle = colors.text; ctx.fillText(it[1], padL + k*120 + 18, 18); });
+    const drawSeries = (dataset, color) => { ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.2; ctx.beginPath(); dataset.forEach((val, i) => { const x = xScale(i), y = yScale(val); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke(); dataset.forEach((val, i) => { const x = xScale(i), y = yScale(val); ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); }); };
+    drawSeries(llegadas, '#7c3aed'); drawSeries(esperas, '#f97316'); drawSeries(sistema, '#06b6d4');
+    const pts = []; for(let i=0; i<N; i++) { pts.push({ x: xScale(i), i: i, llegada: llegadas[i], espera: esperas[i], sistema: sistema[i] }); } cvs._pts = pts;
+  }
+
+  // Tooltip compartido
+  const tooltip = document.createElement('div');
+  tooltip.style.position = 'fixed';
+  tooltip.style.pointerEvents = 'none';
+  tooltip.style.background = 'rgba(2,6,23,.95)';
+  tooltip.style.color = '#fff';
+  tooltip.style.padding = '8px 10px';
+  tooltip.style.borderRadius = '10px';
+  tooltip.style.fontSize = '12px';
+  tooltip.style.boxShadow = '0 6px 18px rgba(0,0,0,.35)';
+  tooltip.style.zIndex = '10001';
+  tooltip.style.opacity = '0';
+  tooltip.setAttribute('role','status');
+  tooltip.setAttribute('aria-live','polite');
+  document.body.appendChild(tooltip);
+
+  (function attachSparkTooltip(){
+    const cvs = document.getElementById('spark');
+    cvs.addEventListener('mousemove', ev=>{
+      if(!lastData || !cvs._pts) return;
+      const rect = cvs.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const hit = cvs._pts.find(p => Math.hypot(x-p.x,y-p.y) < 8);
+      if(hit){
+        tooltip.innerHTML = `<strong>Cliente ${hit.i+1}</strong><br>Espera: ${fmt(hit.val)}`;
+        tooltip.style.left = (ev.clientX + 12) + 'px';
+        tooltip.style.top  = (ev.clientY + 12) + 'px';
+        tooltip.style.opacity = '1';
+      }else{ tooltip.style.opacity = '0'; }
+    });
+    cvs.addEventListener('mouseleave', ()=> tooltip.style.opacity='0');
+  })();
+
+  (function attachLineChartTooltip(){
+    const cvs = document.getElementById('line-chart');
+    cvs.addEventListener('mousemove', ev=>{
+      if(!lastData || !cvs._pts) return;
+      const rect = cvs.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const hit = cvs._pts.reduce((best, p) => {
+        const dist = Math.abs(x - p.x);
+        return dist < best.dist ? {dist, p} : best;
+      }, {dist: Infinity, p: null}).p;
+      if(hit && Math.abs(x - hit.x) < 12){
+        tooltip.innerHTML = `<strong>Cliente ${hit.i+1}</strong><br>Llegada: ${fmt(hit.llegada)}<br>Espera: ${fmt(hit.espera)}<br>Sistema: ${fmt(hit.sistema)}`;
+        tooltip.style.left = (ev.clientX + 12) + 'px';
+        tooltip.style.top  = (ev.clientY + 12) + 'px';
+        tooltip.style.opacity = '1';
+      }else{ tooltip.style.opacity = '0'; }
+    });
+    cvs.addEventListener('mouseleave', ()=> tooltip.style.opacity='0');
+  })();
+
+  function drawGantt(d){
+    const cvs = document.getElementById('gantt');
+    const {ctx, W, H} = ensureHiDPICanvas(cvs); const colors = getThemeColors(); ctx.clearRect(0,0,W,H);
+    const padL = 56, padR = 24, padT = 20, padB = 32; const innerW = Math.max(1, W - padL - padR); const innerH = Math.max(1, H - padT - padB); const rows = N; const rowH = innerH / rows; const tMin = 0; const tMax = Math.max(...d.fin); const span = Math.max(1e-6, tMax - tMin); const xScale = (t) => padL + (t - tMin) / span * innerW;
+    const tickCount = Math.max(3, Math.min(8, Math.round(innerW / 140)));
+    ctx.strokeStyle = colors.border; ctx.lineWidth = 1;
+    ctx.setLineDash([2,4]);
+    for(let g=0; g<=tickCount; g++){
+      const t = tMin + g * (span / tickCount);
+      const x = xScale(t);
+      ctx.beginPath(); ctx.moveTo(x, padT - 6); ctx.lineTo(x, H - padB + 6); ctx.stroke();
+      ctx.fillStyle = colors.muted; ctx.textAlign = 'center'; ctx.fillText(nf.format(r2(t)), x, H - padB + 18);
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = colors.muted; ctx.textAlign = 'left'; ctx.font = '12px Poppins';
+    for(let i=0;i<rows;i++){ const yMid = padT + i*rowH + rowH*0.65; ctx.fillText(`C${i+1}`, 12, yMid); }
+    cvs._boxes = [];
+    for(let i=0;i<rows;i++){
+      const y = padT + i*rowH + rowH*0.2; const h = rowH*0.6;
+      // espera
+      if(d.espera[i] > 0){
+        const wx1 = xScale(d.llegada[i]); const wx2 = xScale(d.inicio[i]);
+        ctx.fillStyle = colors.ganttWait; roundRect(ctx, wx1, y, Math.max(0, wx2 - wx1), h, 10); ctx.fill();
+        cvs._boxes.push({x:wx1,y,h,w:Math.max(0,wx2-wx1), i, type:'espera'});
+      }
+      // servicio
+      const sx1 = xScale(d.inicio[i]); const sx2 = xScale(d.fin[i]);
+      ctx.fillStyle = colors.ganttService; roundRect(ctx, sx1, y, Math.max(0, sx2 - sx1), h, 10); ctx.fill();
+      cvs._boxes.push({x:sx1,y,h,w:Math.max(0,sx2-sx1), i, type:'servicio'});
+    }
+  }
+  function roundRect(ctx, x, y, w, h, r){ const min = Math.min(w,h); if(r>min/2) r=min/2; ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+  // Monte Carlo (promedios de espera en cola y en sistema)
+  function parseK(raw){ const k = Number.parseInt(String(raw).trim(),10); if(!Number.isFinite(k)) throw new Error('k debe ser un número entero.'); if(k < 10 || k > 10000) throw new Error('k debe estar entre 10 y 10000.'); return k; }
+  document.getElementById('runMC').addEventListener('click', ()=>{
+    try{
+      const k = parseK(document.getElementById('replicas').value);
+      const mu = parseFloat(document.getElementById('mediaLlegadas').value);
+      const tri = document.getElementById('triangularServicio').value.split(',').map(s => parseFloat(s.trim()));
+      if (!Number.isFinite(mu) || mu <= 0) throw new Error('La media de llegadas debe ser un número positivo.');
+      if (tri.length !== 3 || !tri.every(Number.isFinite) || !(tri[0] < tri[1] && tri[1] < tri[2])) throw new Error('Servicio triangular debe ser [a,m,b] con a < m < b.');
+      const [a,m,b] = tri;
+
+      const avgsQ = [], avgsS = [];
+      for(let r=0;r<k;r++){
+        const uA = Array.from({length:N}, ()=> clampU(Math.random()));
+        const uS = Array.from({length:N}, ()=> clampU(Math.random()));
+        const inter = uA.map(u => -mu * Math.log(u));
+        const llegada = inter.reduce((acc,val,i)=> (i? acc.concat(acc[i-1]+val) : [val]), []);
+        const servicio = uS.map(u => invTriangular(u, a, m, b));
+        const inicio = [], fin = [], espera = [], sistema = [];
+        for(let i=0;i<N;i++){
+          const prevFin = i>0 ? fin[i-1] : 0;
+          inicio[i] = Math.max(llegada[i], prevFin);
+          fin[i]    = inicio[i] + servicio[i];
+          espera[i] = inicio[i] - llegada[i];
+          sistema[i]= espera[i] + servicio[i];
+        }
+        avgsQ.push(espera.reduce((x,y)=>x+y,0)/N);
+        avgsS.push(sistema.reduce((x,y)=>x+y,0)/N);
+      }
+      const mean = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+      const sd = (arr, m) => {
+        if(arr.length < 2) return 0;
+        return Math.sqrt(arr.reduce((a,b)=> a + (b-m)*(b-m),0)/(arr.length-1));
+      };
+      const mQ = mean(avgsQ), sQ = sd(avgsQ, mQ);
+      const mS = mean(avgsS), sS = sd(avgsS, mS);
+      monteCarloAvgsQ = avgsQ; monteCarloAvgsS = avgsS; monteCarloStatsQ = {mean:mQ, sd:sQ}; monteCarloStatsS = {mean:mS, sd:sS};
+      document.getElementById('mcStatsQ').textContent = `Cola → Media(${k}) = ${nf.format(r2(mQ))} · DE = ${nf.format(r2(sQ))} min`;
+      document.getElementById('mcStatsS').textContent = `Sistema → Media(${k}) = ${nf.format(r2(mS))} · DE = ${nf.format(r2(sS))} min`;
+      drawHistogram(avgsQ, mQ, sQ);
+    }catch(e){ showToast(e.message || 'Error en Monte Carlo'); }
+  });
+
+  function drawHistogram(data, mean, sd){
+    const cvs = document.getElementById('hist');
+    const {ctx, W, H} = ensureHiDPICanvas(cvs); const colors = getThemeColors(); ctx.clearRect(0,0,W,H); if(!data || !data.length) return;
+    const bins = Math.max(6, Math.round(Math.sqrt(data.length))); const min = Math.min(...data), max = Math.max(...data); const span = Math.max(1e-6, max - min);
+    const edges = Array.from({length: bins+1}, (_,i)=> min + i*span/bins); const counts = Array(bins).fill(0);
+    data.forEach(v=>{ let idx = Math.floor((v - min)/span * bins); if(idx === bins) idx = bins-1; counts[idx]++; });
+    const padL = 40, padR = 16, padT = 18, padB = 32; const innerW = W - padL - padR; const innerH = H - padT - padB; const yMax = Math.max(...counts, 1);
+    ctx.strokeStyle = colors.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.stroke();
+    ctx.fillStyle = colors.muted; ctx.font = '12px Poppins'; ctx.textAlign = 'center';
+    const xScale = v => padL + (v - min)/span * innerW;
+    ctx.fillText(nf.format(r2(min)),  xScale(min),  H - padB + 18);
+    ctx.fillText(nf.format(r2(mean)), xScale(mean), H - padB + 18);
+    ctx.fillText(nf.format(r2(max)),  xScale(max),  H - padB + 18);
+    const bandL = xScale(mean - sd), bandR = xScale(mean + sd);
+    ctx.fillStyle = 'rgba(34,197,94,.16)'; ctx.fillRect(Math.min(bandL,bandR), padT, Math.abs(bandR - bandL), innerH);
+    const bw = innerW / bins;
+    cvs._bins = [];
+    for(let i=0;i<bins;i++){
+      const c = counts[i];
+      const h = (c / yMax) * innerH;
+      const x = padL + i*bw + 2;
+      const y = H - padB - h;
+      const w = Math.max(2, bw - 4);
+      ctx.fillStyle = colors.histBar;
+      roundRect(ctx, x, y, w, h, Math.min(10, w/3));
+      ctx.fill();
+      cvs._bins.push({x,y,w,h,count:c,from:edges[i],to:edges[i+1]});
+    }
+    ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2; ctx.beginPath(); const xm = xScale(mean); ctx.moveTo(xm, padT); ctx.lineTo(xm, H - padB); ctx.stroke();
+    // attach tooltip once (robust against múltiples llamadas)
+    attachHistTooltip(cvs);
+  }
+
+  function attachHistTooltip(cvs){
+    if(cvs._histTooltipAttached) return;
+    cvs._histTooltipAttached = true;
+    cvs.addEventListener('mousemove', ev=>{
+      if(!cvs._bins) return;
+      const rect = cvs.getBoundingClientRect(); const x = ev.clientX - rect.left; const y = ev.clientY - rect.top;
+      const hit = cvs._bins.find(b => x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h);
+      if(hit){
+        tooltip.innerHTML = `<strong>Frecuencia:</strong> ${hit.count}<br><strong>Rango:</strong> ${nf.format(r2(hit.from))} – ${nf.format(r2(hit.to))} min`;
+        tooltip.style.left = (ev.clientX + 12) + 'px';
+        tooltip.style.top  = (ev.clientY + 12) + 'px';
+        tooltip.style.opacity = '1';
+      } else { tooltip.style.opacity = '0'; }
+    });
+    cvs.addEventListener('mouseleave', ()=> tooltip.style.opacity='0');
+  }
+
+  (function attachGanttTooltip(){
+    const cvs = document.getElementById('gantt');
+    cvs.addEventListener('mousemove', ev=>{
+      if(!lastData || !cvs._boxes) return;
+      const rect = cvs.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const hit = cvs._boxes.find(b => x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h);
+      if(hit){
+        const i = hit.i;
+        tooltip.innerHTML = `<strong>Cliente ${i+1}</strong><br> Llegada: ${fmt(lastData.llegada[i])}<br> Inicio: ${fmt(lastData.inicio[i])} · Fin: ${fmt(lastData.fin[i])}<br> Servicio: ${fmt(lastData.servicio[i])} · Espera: ${fmt(lastData.espera[i])}`;
+        tooltip.style.left = (ev.clientX + 12) + 'px';
+        tooltip.style.top  = (ev.clientY + 12) + 'px';
+        tooltip.style.opacity = '1';
+      }else{ tooltip.style.opacity = '0'; }
+    });
+    cvs.addEventListener('mouseleave', ()=> tooltip.style.opacity='0');
+  })();
+
+  function redraw(){ if(!lastData) return; drawSparkline(lastData); drawGantt(lastData); drawLineChart(lastData); }
+  const ro = new ResizeObserver(()=> requestAnimationFrame(redraw)); ro.observe(document.getElementById('app'));
+
+  // Botón Simular
+  document.getElementById('run').addEventListener('click', ()=>{
+    try{
+      const mode = document.querySelector('input[name="modo"]:checked')?.value || 'manual';
+      let UA, US;
+      const mu = parseFloat(document.getElementById('mediaLlegadas').value);
+      const tri = document.getElementById('triangularServicio').value.split(',').map(s => parseFloat(s.trim()));
+      if (!Number.isFinite(mu) || mu <= 0) throw new Error('La media de llegadas debe ser un número positivo.');
+      if (tri.length !== 3 || !tri.every(Number.isFinite) || !(tri[0] < tri[1] && tri[1] < tri[2])) throw new Error('Servicio triangular debe ser [a,m,b] con a < m < b.');
+      const [a,m,b] = tri;
+      if(mode==='manual'){ UA = parseUInput(document.getElementById('uLlegadas').value); US = parseUInput(document.getElementById('uServicio').value); }
+      loadStarted = performance.now();
+      const data = generateData(mode, UA, US, mu, a, m, b); lastData = data;
+      chips(document.getElementById('chips-ua'), data.uA); chips(document.getElementById('chips-us'), data.uS); buildTable(data); showMetrics(data); redraw();
+      const minDuration = 900; const elapsed = performance.now() - loadStarted; const remaining = Math.max(0, minDuration - elapsed);
+      setTimeout(()=>{ document.getElementById('loader').classList.add('hidden'); document.getElementById('app').classList.add('ready'); }, remaining);
+      requestAnimationFrame(()=> document.getElementById('avgWaitQ').focus());
+      showToast('Simulación actualizada.');
+    }catch(e){ showToast(e.message || 'Entrada inválida'); }
+  });
+
+  // Toggle inputs
+  document.getElementById('modo-aleatorio').addEventListener('change', ()=>{ document.getElementById('manual-inputs-container').hidden = true; });
+  document.getElementById('modo-manual').addEventListener('change', ()=>{ document.getElementById('manual-inputs-container').hidden = false; document.getElementById('uLlegadas').focus(); });
+
+  // Teclado accesible en segmented
+  document.querySelectorAll('.segmented label').forEach(lbl=>{
+    lbl.addEventListener('keydown', (ev)=>{
+      if(ev.key==='Enter' || ev.key===' '){
+        const forId = lbl.getAttribute('for'); const input = document.getElementById(forId); if(input){ input.checked = true; input.dispatchEvent(new Event('change')); }
+        ev.preventDefault();
+      }
+    });
+    lbl.addEventListener('click', ()=>{ const forId = lbl.getAttribute('for'); const input = document.getElementById(forId); if(input){ input.checked = true; input.dispatchEvent(new Event('change')); } });
+  });
+
+  // Tema (toggle claro/oscuro con la nueva paleta)
+  (function() {
+    const themeToggle = document.getElementById('theme-toggle');
+    const body = document.body;
+    const applyTheme = (theme) => {
+      body.classList.remove('light-mode');
+      if (theme === 'light') { body.classList.add('light-mode'); themeToggle.textContent = '🌙'; themeToggle.setAttribute('aria-pressed','true'); }
+      else { themeToggle.textContent = '☀️'; themeToggle.setAttribute('aria-pressed','false'); }
+    };
+    themeToggle.addEventListener('click', () => {
+      const newTheme = body.classList.contains('light-mode') ? 'dark' : 'light';
+      applyTheme(newTheme);
+      localStorage.setItem('theme', newTheme);
+      if (lastData) { redraw(); if (monteCarloAvgsQ) { const {mean, sd} = monteCarloStatsQ || {}; if(mean!=null&&sd!=null) drawHistogram(monteCarloAvgsQ, mean, sd); } }
+    });
+    const savedTheme = localStorage.getItem('theme'); if (savedTheme) { applyTheme(savedTheme); }
+  })();
+
+  // Auto primera corrida
+  // Esperamos un poco para que el layout calcule tamaños; simula click seguro
+  setTimeout(()=> document.getElementById('run').click(), 120);
+</script>
+</body>
+</html>
